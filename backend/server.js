@@ -30,7 +30,20 @@ if (process.env.TRUST_PROXY === 'true') {
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: function (origin, callback) {
+      // allow requests with no origin
+      // like mobile apps or postman
+      if (!origin) return callback(null, true)
+
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true)
+      }
+
+      return callback(
+        new Error(`CORS blocked for origin: ${origin}`),
+        false
+      )
+    },
     credentials: true,
   })
 )
@@ -70,27 +83,31 @@ app.use((err, req, res, next) => {
   console.error('Error code:', err.code)
   console.error('Full error:', err)
 
+  // mongoose validation error
   if (err.name === 'ValidationError') {
     return res.status(400).json({
-      message: 'error occurred',
+      message: 'Validation error',
       error: err.message,
     })
   }
 
+  // mongoose cast error
   if (err.name === 'CastError') {
     return res.status(400).json({
-      message: 'error occurred',
+      message: 'Invalid data format',
       error: err.message,
     })
   }
 
+  // strict mode error
   if (err.name === 'StrictModeError') {
     return res.status(400).json({
-      message: 'error occurred',
+      message: 'Strict mode error',
       error: err.message,
     })
   }
 
+  // duplicate key error
   const errCode =
     err.code ??
     err.cause?.code ??
@@ -106,20 +123,20 @@ app.use((err, req, res, next) => {
     const value = keyValue[field]
 
     return res.status(409).json({
-      message: 'error occurred',
-      error: `${field} "${value}" already exists`,
+      message: `${field} "${value}" already exists`,
     })
   }
 
+  // custom errors
   if (err.status) {
     return res.status(err.status).json({
       message: err.message,
     })
   }
 
+  // default server error
   res.status(500).json({
-    message: 'error occurred',
-    error: 'Server side error',
+    message: 'Server side error',
   })
 })
 
@@ -130,7 +147,7 @@ async function connectDB() {
     const mongoURI = process.env.MONGO_URI
 
     if (!mongoURI) {
-      throw new Error('MONGO_URI missing in .env file')
+      throw new Error('MONGO_URI missing in environment variables')
     }
 
     console.log('Connecting to MongoDB...')
